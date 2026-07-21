@@ -8,3 +8,4 @@ logs/
 *.pyc
 .langgraph_api/
 **.csv
+*.parquet
