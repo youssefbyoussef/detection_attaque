@@ -1,0 +1,54 @@
+RANDOM FOREST BINARY - BENIGN VS ATTACK
+
+Dataset: C:\Stage_Telecom\DATA\dataset_final.parquet
+Dataset size after duplicate removal: 2231724
+Train balanced size: 430710
+Validation size: 357076
+Test size: 446345
+
+Best RandomizedSearchCV parameters:
+{'n_estimators': 100, 'min_samples_split': 5, 'min_samples_leaf': 2, 'max_features': 0.5, 'max_depth': 30, 'class_weight': {0: 1, 1: 2}}
+
+Best CV F1 score: 0.9964
+OOB score: 0.9991
+Selected threshold: 0.75
+
+Validation thresholds:
+ threshold  accuracy  precision_attack  recall_attack  f1_attack  false_positive_rate  false_negative_rate
+      0.05    0.9907            0.9421         0.9999     0.9702               0.0109               0.0001
+      0.10    0.9949            0.9675         0.9999     0.9834               0.0060               0.0001
+      0.15    0.9965            0.9775         0.9998     0.9885               0.0041               0.0002
+      0.20    0.9974            0.9830         0.9997     0.9913               0.0031               0.0003
+      0.25    0.9979            0.9868         0.9997     0.9932               0.0024               0.0003
+      0.30    0.9983            0.9891         0.9996     0.9943               0.0020               0.0004
+      0.35    0.9985            0.9905         0.9996     0.9951               0.0017               0.0004
+      0.40    0.9987            0.9917         0.9995     0.9956               0.0015               0.0005
+      0.45    0.9988            0.9925         0.9994     0.9959               0.0013               0.0006
+      0.50    0.9989            0.9932         0.9993     0.9962               0.0012               0.0007
+      0.55    0.9989            0.9937         0.9993     0.9965               0.0011               0.0007
+      0.60    0.9990            0.9942         0.9991     0.9967               0.0010               0.0009
+      0.65    0.9990            0.9946         0.9990     0.9968               0.0010               0.0010
+      0.70    0.9991            0.9951         0.9988     0.9969               0.0009               0.0012
+      0.75    0.9991            0.9956         0.9985     0.9970               0.0008               0.0015
+      0.80    0.9991            0.9960         0.9978     0.9969               0.0007               0.0022
+      0.85    0.9990            0.9967         0.9968     0.9967               0.0006               0.0032
+      0.90    0.9989            0.9974         0.9956     0.9965               0.0005               0.0044
+      0.95    0.9987            0.9982         0.9932     0.9957               0.0003               0.0068
+
+Final test report:
+              precision    recall  f1-score   support
+
+      Benign     0.9997    0.9992    0.9994    379047
+      Attack     0.9954    0.9982    0.9968     67298
+
+    accuracy                         0.9990    446345
+   macro avg     0.9976    0.9987    0.9981    446345
+weighted avg     0.9990    0.9990    0.9990    446345
+
+Confusion matrix [Benign, Attack]:
+[[378739    308]
+ [   119  67179]]
+
+Accuracy: 0.9990
+False Positive Rate: 0.0008
+False Negative Rate: 0.0018

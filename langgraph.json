@@ -1,0 +1,7 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "cybersecurity_graph": "./agent/graph.py:build_graph"
+  },
+  "env": ".env"
+}

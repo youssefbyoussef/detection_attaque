@@ -1,0 +1,21 @@
+ISOLATION FOREST - EVALUATION
+
+Dataset: C:\Stage_Telecom\DATA\dataset_with_source.parquet
+Threshold: -0.0588820585887392
+
+Classification report:
+              precision    recall  f1-score   support
+
+      Benign     0.9682    0.8558    0.9085     50000
+     Anomaly     0.9108    0.9812    0.9447     75000
+
+    accuracy                         0.9311    125000
+   macro avg     0.9395    0.9185    0.9266    125000
+weighted avg     0.9337    0.9311    0.9302    125000
+
+Confusion matrix [Benign, Anomaly]:
+[[42789  7211]
+ [ 1407 73593]]
+
+False Positive Rate: 0.1442
+False Negative Rate: 0.0188

@@ -1,0 +1,22 @@
+ISOLATION FOREST - ANOMALY DETECTION
+
+Dataset: C:\Stage_Telecom\DATA\dataset_with_source.parquet
+N_ESTIMATORS: 200
+MAX_SAMPLES: 100000
+MAX_FEATURES: 0.7
+FPR_TARGET: 0.15
+THRESHOLD: -0.0588820585887392
+
+Classification report:
+              precision    recall  f1-score   support
+
+      Benign     0.9680    0.8525    0.9066     50000
+     Anomaly     0.9089    0.9812    0.9437     75000
+
+    accuracy                         0.9297    125000
+   macro avg     0.9385    0.9169    0.9251    125000
+weighted avg     0.9326    0.9297    0.9289    125000
+
+Confusion matrix [Benign, Anomaly]:
+[[42625  7375]
+ [ 1407 73593]]

@@ -1,0 +1,10 @@
+.env
+.venv/
+DATA/
+logs/
+*.pkl
+*.bak
+*.pcap
+*.pyc
+.langgraph_api/
+**.csv
