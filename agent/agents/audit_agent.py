@@ -152,6 +152,13 @@ def build_audit_record(
 ) -> dict[str, Any]:
     final_decision = state.get("final_decision") or {}
     action_plan = state.get("action_plan") or {}
+    memory_context = state.get("memory_context") or {}
+
+    resolved_identity = (
+        state.get("resolved_identity")
+        or memory_context.get("current_flow_identity")
+        or {}
+    )
 
     previous_hash = (
         state.get("last_audit_hash")
@@ -168,57 +175,38 @@ def build_audit_record(
             "source": state.get("source"),
             "flow_data": state.get("flow_data"),
         },
+        "resolved_identity": {
+            "source_ip": resolved_identity.get("source_ip"),
+            "destination_ip": resolved_identity.get("destination_ip"),
+            "source_port": resolved_identity.get("source_port"),
+            "destination_port": resolved_identity.get("destination_port"),
+            "protocol": resolved_identity.get("protocol"),
+        },
         "model_results": {
-            "isolation_result": state.get(
-                "isolation_result"
-            ),
-            "binary_result": state.get(
-                "binary_result"
-            ),
-            "multiclass_result": state.get(
-                "multiclass_result"
-            ),
+            "isolation_result": state.get("isolation_result"),
+            "binary_result": state.get("binary_result"),
+            "multiclass_result": state.get("multiclass_result"),
         },
         "correlation": {
-            "correlation_result": state.get(
-                "correlation_result"
-            ),
+            "correlation_result": state.get("correlation_result"),
         },
         "memory": {
-            "memory_context": state.get(
-                "memory_context"
-            ),
-            "memory_used": final_decision.get(
-                "memory_used",
-                False,
-            ),
+            "memory_context": memory_context,
+            "memory_used": final_decision.get("memory_used", False),
         },
         "decision": {
             "status": final_decision.get("status"),
-            "risk_level": final_decision.get(
-                "risk_level"
-            ),
-            "confidence": final_decision.get(
-                "confidence"
-            ),
-            "attack_type": final_decision.get(
-                "attack_type"
-            ),
+            "risk_level": final_decision.get("risk_level"),
+            "confidence": final_decision.get("confidence"),
+            "attack_type": final_decision.get("attack_type"),
             "reason": final_decision.get("reason"),
-            "human_validation_required": (
-                final_decision.get(
-                    "human_validation_required"
-                )
+            "human_validation_required": final_decision.get(
+                "human_validation_required"
             ),
-            "key_evidence": final_decision.get(
-                "key_evidence",
-                [],
-            ),
+            "key_evidence": final_decision.get("key_evidence", []),
         },
         "action": {
-            "action_status": action_plan.get(
-                "action_status"
-            ),
+            "action_status": action_plan.get("action_status"),
             "priority": action_plan.get("priority"),
             "summary": action_plan.get("summary"),
             "recommended_actions": state.get(
@@ -227,39 +215,29 @@ def build_audit_record(
             ),
             "executed_actions": state.get(
                 "executed_actions",
-                action_plan.get(
-                    "executed_actions",
-                    [],
-                ),
+                action_plan.get("executed_actions", []),
             ),
             "execution_authorized": action_plan.get(
                 "execution_authorized",
                 False,
             ),
-            "human_validation_required": (
-                action_plan.get(
-                    "human_validation_required"
-                )
+            "human_validation_required": action_plan.get(
+                "human_validation_required"
             ),
         },
         "tool_calls": state.get("tool_calls", []),
-        "human_validation": state.get(
-            "human_validation"
-        ),
+        "human_validation": state.get("human_validation"),
         "pipeline_events": audit_log,
         "errors": errors,
         "previous_hash": previous_hash,
     }
 
-    record_hash = calculate_hash(
-        record_without_hash
-    )
+    record_hash = calculate_hash(record_without_hash)
 
     return {
         **record_without_hash,
         "record_hash": record_hash,
     }
-
 
 def audit_agent(state: State) -> State:
     audit_log = list(state.get("audit_log") or [])

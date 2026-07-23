@@ -139,7 +139,7 @@ def load_memory_incidents(limit: int = MAX_MEMORY_INCIDENTS) -> str:
 
 
 @tool(description="Write a memory management audit event to the memory audit log.")
-def write_memory_audit(event: str, payload: Dict[str, Any]) -> str:
+def write_memory_audit(event: str, payload: str) -> str:
     record = {
         "timestamp": datetime.now().isoformat(),
         "agent": "memory_agent",
