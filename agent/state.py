@@ -22,6 +22,7 @@ class State(TypedDict, total=False):
     recommended_actions: list[dict[str, Any]]
     executed_actions: list[str]
     tool_calls: list[dict[str, Any]]
+    blocked_ips: list[dict[str, Any]]
     human_validation: dict[str, Any] | None
     audit_record: dict[str, Any] | None
     audit_id: str | None
