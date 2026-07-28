@@ -3,10 +3,8 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from typing import Any, Literal
-
 from langchain.agents import create_agent
 from pydantic import BaseModel, ConfigDict, Field
-
 from agent.LLM.llm_client import model
 from agent.state import State
 from agent.Tools.defensive_tools import DEFENSIVE_TOOLS
