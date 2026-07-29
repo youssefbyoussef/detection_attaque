@@ -7,6 +7,8 @@ class State(TypedDict, total=False):
     flow_id: str
     timestamp: str
     source: str
+    ground_truth_label: str | None
+    mapping_report: dict[str, Any] | None
     isolation_result: dict[str, Any] | None
     state_schema_version: str
     prompt_versions: dict[str, str]

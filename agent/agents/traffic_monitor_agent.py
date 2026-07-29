@@ -2,137 +2,122 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
+from agent.adapters.live_flow_adapter import (
+    MAPPING_FILE,
+    adapt_live_flow,
+    load_saved_mapping,
+)
 from agent.graph import build_graph
 from agent.state import State
 
-
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
-DEFAULT_DATASET_PATH = BASE_DIR / "DATA" / "dataset_final.parquet"
+LIVE_FLOW_FILE = BASE_DIR / "live_flows" / "live_flows.csv"
 
 
-def to_python_value(value):
-    if pd.isna(value):
-        return None
-
-    if hasattr(value, "item"):
-        return value.item()
-
-    return value
-
-
-def load_flow_source(dataset_path: Path) -> pd.DataFrame:
-    if not dataset_path.exists():
-        raise FileNotFoundError(f"Dataset introuvable : {dataset_path}")
-
-    if dataset_path.suffix == ".parquet":
-        return pd.read_parquet(dataset_path)
-
-    if dataset_path.suffix == ".csv":
-        return pd.read_csv(dataset_path)
-
-    raise ValueError("Format non supporté. Utilise .parquet ou .csv")
-
-
-def create_initial_state(row: pd.Series, source: str) ->State:
-    row_dict = row.to_dict()
-
-
-    ground_truth_label = row_dict.pop("Label", None)
-
-    row_dict.pop("BinaryLabel", None)
-    row_dict.pop("AttackType", None)
-    row_dict.pop("SourceFile", None)
-
-    flow_data = {
-        key: to_python_value(value)
-        for key, value in row_dict.items()
-    }
-
+def create_live_state(flow_data: dict[str, Any], mapping_report: dict[str, Any]) -> State:
     timestamp = datetime.now().isoformat()
+    ground_truth_label = flow_data.pop("Label", None)
 
-    state: State = {
+    return {
         "flow_id": str(uuid.uuid4()),
         "timestamp": timestamp,
-        "source": source,
+        "source": "live_cicflowmeter",
         "flow_data": flow_data,
         "ground_truth_label": ground_truth_label,
+        "mapping_report": mapping_report,
         "audit_log": [
             {
                 "timestamp": timestamp,
                 "agent": "traffic_monitor_agent",
-                "event": "flow_received",
-                "source": source
+                "event": "live_flow_adapted",
+                "source": "live_cicflowmeter",
+                "mapping_report": mapping_report,
             }
         ],
         "errors": []
     }
 
-    return state
-def monitor_dataset_flows(
-    dataset_path: Path = DEFAULT_DATASET_PATH,
-    max_flows: int = 5,
-    delay_seconds: float = 1.0,
-    attack_only: bool = False
+
+def monitor_live_flows(
+    live_file: Path = LIVE_FLOW_FILE,
+    poll_interval: float = 2.0,
+    max_flows: int | None = None
 ):
+    """
+    Surveille le fichier live_flows/live_flows.csv en temps réel.
+    Pour chaque nouveau flow :
+    1. Applique adapt_live_flow(raw_flow) via mapping sans appeler le LLM.
+    2. Invoque le graphe LangGraph app.invoke(state).
+    """
+    try:
+        load_saved_mapping()
+    except FileNotFoundError:
+        print("=" * 60)
+        print("[ERREUR CRITIQUE] Mapping introuvable !")
+        print(f"Le fichier '{MAPPING_FILE}' n'existe pas.")
+        print("Générez d'abord le mapping avec generate_column_mapping().")
+        print("=" * 60)
+        return
+
+    if not live_file.exists():
+        print(f"Attente de la création du fichier : {live_file}")
+        live_file.parent.mkdir(parents=True, exist_ok=True)
+
     app = build_graph()
-
-    df = load_flow_source(dataset_path)
-
-    if "Label" in df.columns:
-        df["Label"] = (
-            df["Label"]
-            .astype(str)
-            .str.replace("�", "-", regex=False)
-        )
-
-    df = df.drop_duplicates().reset_index(drop=True)
-
-    if attack_only and "Label" in df.columns:
-        df = df[df["Label"] != "Benign"].reset_index(drop=True)
-
-    print("Traffic Monitoring Agent démarré")
-    print("Source :", dataset_path)
-    print("Nombre de flows à analyser :", max_flows)
-    print("Attack only :", attack_only)
+    print(f"Traffic Monitoring Agent démarré (Surveillance : {live_file})")
     print("-" * 60)
 
-    for index, row in df.head(max_flows).iterrows():
-        state = create_initial_state(
-            row=row,
-            source="dataset_realtime_simulation"
-        )
+    last_seen_rows = 0
+    processed_count = 0
 
-        result = app.invoke(state)
+    while True:
+        try:
+            if live_file.exists():
+                df = pd.read_csv(live_file)
+                total_rows = len(df)
 
-        final_decision = result.get("final_decision", {})
-        binary_result = result.get("binary_result", {})
-        multiclass_result = result.get("multiclass_result")
+                if total_rows > last_seen_rows:
+                    new_rows = df.iloc[last_seen_rows:total_rows]
 
-        print("Flow ID :", result.get("flow_id"))
-        print("Vrai label :", result.get("ground_truth_label"))
-        print("Binary :", binary_result.get("prediction"))
+                    for idx, row in new_rows.iterrows():
+                        raw_flow = row.to_dict()
+                        flow_data, mapping_report = adapt_live_flow(raw_flow)
+                        state = create_live_state(flow_data, mapping_report)
 
-        if multiclass_result:
-            print("Type prédit :", multiclass_result.get("prediction"))
-            print("Confiance :", round(multiclass_result.get("confidence", 0), 4))
+                        result = app.invoke(state)
 
-        print("Décision finale :", final_decision.get("status"))
-        print("Risque :", result.get("risk_level"))
+                        final_decision = result.get("final_decision", {})
+                        executed_actions = result.get("executed_actions", [])
+                        now_str = datetime.now().strftime("%H:%M:%S")
 
-        if result.get("errors"):
-            print("Erreurs :", result.get("errors"))
+                        print(f"[{now_str}] FLOW #{processed_count + 1} | ID: {result.get('flow_id')}")
+                        print(f"  Décision: {final_decision.get('status')} | Risque: {result.get('risk_level')}")
+                        print(f"  Colonnes Mappées: {mapping_report['mapped_columns_count']}/{mapping_report['total_raw_columns']}")
+                        print(f"  Actions Exécutées: {executed_actions}")
+                        if result.get("errors"):
+                            print(f"  Erreurs: {result.get('errors')}")
+                        print("-" * 60)
 
-        print("-" * 60)
+                        processed_count += 1
+                        if max_flows and processed_count >= max_flows:
+                            print(f"Limite ({max_flows}) atteinte. Arrêt.")
+                            return
 
-        time.sleep(delay_seconds)
+                    last_seen_rows = total_rows
+
+            time.sleep(poll_interval)
+
+        except KeyboardInterrupt:
+            print("\nSurveillance interrompue par l'utilisateur.")
+            break
+        except Exception as exc:
+            print(f"Erreur pendant la surveillance live: {exc}")
+            time.sleep(poll_interval)
 
 
 if __name__ == "__main__":
-    monitor_dataset_flows(
-        max_flows=5,
-        delay_seconds=1.0,
-        attack_only=True
-    )
+    monitor_live_flows()
