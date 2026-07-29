@@ -1,17 +1,5 @@
-"""
-live_flow_adapter.py
-====================
-Adapter pour convertir les flux réseau bruts générés par CICFlowMeter
-en structures `flow_data` compatibles avec les modèles ML et le système agentique LangGraph.
-
-Ce composant :
-1. Génère le mapping une seule fois entre les colonnes CICFlowMeter et les colonnes attendues du projet via le LLM.
-2. Sauvegarde le mapping dans logs/column_mapping.json.
-3. Applique automatiquement ce mapping à chaque nouveau flow sans rappeler le LLM.
-"""
 
 from __future__ import annotations
-
 import json
 import math
 from pathlib import Path
@@ -28,8 +16,6 @@ from agent.Tools.model_tools import (
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 MAPPING_FILE = BASE_DIR / "logs" / "column_mapping.json"
 LIVE_FLOW_FILE = BASE_DIR / "live_flows" / "live_flows.csv"
-
-# Ensemble complet des colonnes attendues par le système (features ML + métadonnées clés)
 EXPECTED_COLUMNS = sorted(
     list(
         set(
@@ -65,10 +51,6 @@ def save_mapping(mapping: dict[str, str], mapping_file: Path = MAPPING_FILE) -> 
 
 
 def load_saved_mapping(mapping_file: Path = MAPPING_FILE) -> dict[str, str]:
-    """
-    Charge logs/column_mapping.json s'il existe.
-    Si le fichier n'existe pas, lève une FileNotFoundError avec un message explicite.
-    """
     if not mapping_file.exists():
         raise FileNotFoundError(
             f"Fichier de mapping introuvable : {mapping_file}.\n"
@@ -173,9 +155,7 @@ Format JSON attendu :
 
 
 def normalize_value(value: Any) -> Any:
-    """
-    Convertit les types numpy/pandas en types Python natifs et gère les valeurs spéciales (NaN, Inf, Null).
-    """
+
     if pd.isna(value):
         return None
 
@@ -194,15 +174,7 @@ def normalize_value(value: Any) -> Any:
 
 
 def adapt_live_flow(raw_flow: dict[str, Any]) -> Tuple[dict[str, Any], dict[str, Any]]:
-    """
-    Reçoit une ligne CICFlowMeter sous forme de dict (raw_flow).
-    Ne doit JAMAIS appeler le LLM.
-    Charge logs/column_mapping.json et renomme les colonnes selon le mapping.
-    
-    Retourne :
-    - flow_data : dictionnaire propre prêt à être mis dans le State
-    - mapping_report : dictionnaire récapitulatif avec les colonnes reconnues et inconnues
-    """
+
     mapping = load_saved_mapping()
 
     flow_data: dict[str, Any] = {}

@@ -1,6 +1,4 @@
-
 from __future__ import annotations
-
 import ipaddress
 import os
 import re
@@ -8,43 +6,36 @@ import subprocess
 import uuid
 from datetime import datetime, timezone
 from typing import Any
-
 from langchain_core.tools import tool
 _env_dry_run = os.getenv("DRY_RUN", "true").lower()
 DRY_RUN: bool = _env_dry_run not in ("false", "0", "no")
 
-# Durée maximale de blocage autorisée (secondes). Au-delà → refus.
 MAX_BLOCK_DURATION_SECONDS: int = int(
-    os.getenv("MAX_BLOCK_DURATION_SECONDS", "3600")  # 1 heure
+    os.getenv("MAX_BLOCK_DURATION_SECONDS", "3600")
 )
-
-# Limite max de paquets/minute pour le rate-limiting
 MAX_RATE_LIMIT_PPS: int = int(os.getenv("MAX_RATE_LIMIT_PPS", "200"))
-
-# IPs et réseaux protégés — jamais touchés par les tools.
-# Hypothèse raisonnable pour un lab VMware IDS.
 _RAW_WHITELIST: list[str] = [
-    # Loopback
+
     "127.0.0.0/8",
     "::1",
-    # Réseau privé VMware typique (adapter si nécessaire)
-    "192.168.1.1",      # gateway VMware NAT
-    "192.168.1.10",     # VM IDS elle-même (hypothèse, ajuster via env)
-    "192.168.1.20",     # victime (hypothèse, ajuster via env)
-    # Métadonnées cloud (au cas où)
+
+    "192.168.1.1",
+    "192.168.1.10",
+    "192.168.1.20",
+
     "169.254.0.0/16",
-    # IPv6 lien local
+
     "fe80::/10",
 ]
 
-# Enrichissement par variables d'environnement (CSV d'IPs)
+
 _extra = os.getenv("IDS_WHITELIST_IPS", "")
 if _extra.strip():
     _RAW_WHITELIST.extend(
         [ip.strip() for ip in _extra.split(",") if ip.strip()]
     )
 
-# Pré-compilation des objets réseau de la whitelist
+
 _WHITELIST_NETWORKS: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
 _WHITELIST_HOSTS: set[str] = set()
 
@@ -57,7 +48,7 @@ for _raw in _RAW_WHITELIST:
             addr = ipaddress.ip_address(_raw)
             _WHITELIST_HOSTS.add(str(addr))
         except ValueError:
-            pass  # Entrée invalide ignorée silencieusement
+            pass
 
 TOOL_CALL_REGISTRY: list[dict[str, Any]] = []
 
@@ -76,14 +67,12 @@ def _validate_ip(ip: str) -> str:
         return str(addr)
     except ValueError:
         raise ValueError(f"Adresse IP invalide : '{ip}'")
-
-
 def _is_whitelisted(ip: str) -> bool:
-    
+
     try:
         addr = ipaddress.ip_address(ip)
     except ValueError:
-        return False  # IP invalide → refus silencieux
+        return False
 
     if str(addr) in _WHITELIST_HOSTS:
         return True
@@ -96,10 +85,7 @@ def _is_whitelisted(ip: str) -> bool:
             continue
 
     return False
-
-
 def _validate_duration(duration_seconds: int) -> int:
-    """Valide la durée de blocage. Lève ValueError si hors limites."""
     if duration_seconds <= 0:
         raise ValueError(
             f"La durée doit être > 0. Reçu : {duration_seconds}"
@@ -114,11 +100,6 @@ def _validate_duration(duration_seconds: int) -> int:
 
 
 def _safe_run(cmd: list[str]) -> tuple[int, str, str]:
-    """
-    Exécute une commande système de façon contrôlée.
-    - Seuls les binaires autorisés sont acceptés.
-    - Aucun shell=True, aucune interpolation de chaîne LLM.
-    """
     ALLOWED_BINARIES = {"iptables", "nftables", "nft", "ip6tables"}
     if not cmd or cmd[0] not in ALLOWED_BINARIES:
         raise PermissionError(
@@ -132,7 +113,7 @@ def _safe_run(cmd: list[str]) -> tuple[int, str, str]:
             text=True,
             timeout=10,
             check=False,
-            shell=False,  # JAMAIS shell=True
+            shell=False,
         )
         return result.returncode, result.stdout, result.stderr
     except FileNotFoundError:
@@ -147,7 +128,6 @@ def _register_call(
     result: dict[str, Any],
     dry_run: bool,
 ) -> dict[str, Any]:
-    """Enregistre un appel de tool dans le registre global."""
     entry = {
         "call_id": _generate_call_id(),
         "timestamp": _now_iso(),
@@ -167,25 +147,6 @@ def create_alert(
     severity: str,
     flow_id: str | None = None,
 ) -> dict[str, Any]:
-    """
-    Crée une alerte de sécurité dans le système SOC.
-
-    Utilisez ce tool quand :
-    - les informations sont insuffisantes pour bloquer
-    - le cas est ambigu ou suspect sans preuve suffisante
-    - une notification SOC est nécessaire sans action disruptive
-
-    Args:
-        alert_type: Type d'alerte (ex: 'anomaly_detected', 'suspected_attack',
-                    'dos_attempt', 'portscan', 'bruteforce', etc.)
-        source_ip: Adresse IP source si connue, None sinon.
-        description: Description courte et précise de l'événement.
-        severity: Niveau de sévérité parmi 'low', 'medium', 'high', 'critical'.
-        flow_id: Identifiant du flow réseau analysé (optionnel).
-
-    Returns:
-        dict avec alert_id, status, timestamp, message.
-    """
     params = {
         "alert_type": alert_type,
         "source_ip": source_ip,
@@ -194,7 +155,7 @@ def create_alert(
         "flow_id": flow_id,
     }
 
-    # Validation de la sévérité
+
     valid_severities = {"low", "medium", "high", "critical"}
     if severity not in valid_severities:
         result = {
@@ -207,7 +168,7 @@ def create_alert(
         _register_call("create_alert", params, result, DRY_RUN)
         return result
 
-    # Validation IP si fournie
+
     normalized_ip: str | None = None
     if source_ip:
         try:
@@ -245,43 +206,18 @@ def block_ip_temp(
     reason: str,
     flow_id: str | None = None,
 ) -> dict[str, Any]:
-    """
-    Bloque temporairement une IP source via iptables (DROP en INPUT et FORWARD).
-
-    Utilisez ce tool uniquement quand :
-    - une attaque connue est confirmée avec forte confiance
-    - source_ip est clairement identifiée
-    - l'IP n'est PAS dans la whitelist (gateway, IDS, victime, localhost)
-    - ce n'est PAS une attaque de saturation DoS/DDoS (utilisez rate_limit_ip)
-
-    IMPORTANT : ce blocage est TOUJOURS temporaire. Durée maximale : 3600 secondes.
-    Ne jamais bloquer une IP de la whitelist.
-
-    Args:
-        source_ip: Adresse IPv4 ou IPv6 à bloquer.
-        duration_seconds: Durée du blocage en secondes (max 3600).
-        reason: Raison documentée du blocage.
-        flow_id: Identifiant du flow réseau (optionnel).
-
-    Returns:
-        dict avec block_id, status, ip, duration, message.
-    """
     params = {
         "source_ip": source_ip,
         "duration_seconds": duration_seconds,
         "reason": reason,
         "flow_id": flow_id,
     }
-
-    # Validation IP
     try:
         normalized_ip = _validate_ip(source_ip)
     except ValueError as exc:
         result = {"status": "error", "message": str(exc)}
         _register_call("block_ip_temp", params, result, DRY_RUN)
         return result
-
-    # Vérification whitelist
     if _is_whitelisted(normalized_ip):
         result = {
             "status": "blocked_by_whitelist",
@@ -293,8 +229,6 @@ def block_ip_temp(
         }
         _register_call("block_ip_temp", params, result, DRY_RUN)
         return result
-
-    # Validation durée
     try:
         validated_duration = _validate_duration(duration_seconds)
     except ValueError as exc:
@@ -307,7 +241,6 @@ def block_ip_temp(
         datetime.now(timezone.utc).timestamp() + validated_duration,
         tz=timezone.utc,
     ).isoformat()
-
     if DRY_RUN:
         result = {
             "status": "dry_run_ok",
@@ -325,13 +258,10 @@ def block_ip_temp(
         }
         _register_call("block_ip_temp", params, result, DRY_RUN)
         return result
-
-    # Mode réel — commandes iptables figées, pas de shell libre
     cmds = [
         ["iptables", "-I", "INPUT", "-s", normalized_ip, "-j", "DROP"],
         ["iptables", "-I", "FORWARD", "-s", normalized_ip, "-j", "DROP"],
     ]
-
     errors_exec: list[str] = []
     for cmd in cmds:
         rc, stdout, stderr = _safe_run(cmd)
@@ -372,23 +302,9 @@ def unblock_ip(
     reason: str,
     flow_id: str | None = None,
 ) -> dict[str, Any]:
-    """
-    Supprime le blocage temporaire d'une IP source (retire les règles DROP).
-
-    Utilisez ce tool pour lever un blocage précédemment appliqué par block_ip_temp
-    quand l'analyse indique que le blocage n'est plus justifié.
-
-    Args:
-        source_ip: Adresse IPv4 ou IPv6 à débloquer.
-        reason: Raison documentée du déblocage.
-        flow_id: Identifiant du flow réseau (optionnel).
-
-    Returns:
-        dict avec status, ip, message.
-    """
     params = {"source_ip": source_ip, "reason": reason, "flow_id": flow_id}
 
-    # Validation IP
+
     try:
         normalized_ip = _validate_ip(source_ip)
     except ValueError as exc:
@@ -411,7 +327,7 @@ def unblock_ip(
         _register_call("unblock_ip", params, result, DRY_RUN)
         return result
 
-    # Mode réel — suppression des règles DROP
+
     cmds = [
         ["iptables", "-D", "INPUT", "-s", normalized_ip, "-j", "DROP"],
         ["iptables", "-D", "FORWARD", "-s", normalized_ip, "-j", "DROP"],
@@ -420,7 +336,7 @@ def unblock_ip(
     errors_exec: list[str] = []
     for cmd in cmds:
         rc, stdout, stderr = _safe_run(cmd)
-        # rc=1 peut signifier que la règle n'existe pas → toléré
+
         if rc not in (0, 1):
             errors_exec.append(f"{' '.join(cmd)} → rc={rc} stderr={stderr}")
 
@@ -449,25 +365,6 @@ def rate_limit_ip(
     reason: str,
     flow_id: str | None = None,
 ) -> dict[str, Any]:
-    """
-    Applique un rate-limiting à une IP source via iptables (règle LIMIT).
-
-    Utilisez ce tool en priorité pour les attaques de saturation (DoS, DDoS,
-    flood, scan intensif) où bloquer complètement serait excessif.
-
-    Ne jamais rate-limiter une IP de la whitelist.
-    La durée maximale est de 3600 secondes.
-
-    Args:
-        source_ip: Adresse IPv4 ou IPv6 à rate-limiter.
-        packets_per_minute: Limite de paquets par minute (max 200).
-        duration_seconds: Durée d'application en secondes (max 3600).
-        reason: Raison documentée.
-        flow_id: Identifiant du flow réseau (optionnel).
-
-    Returns:
-        dict avec rl_id, status, ip, limit, duration, message.
-    """
     params = {
         "source_ip": source_ip,
         "packets_per_minute": packets_per_minute,
@@ -476,7 +373,7 @@ def rate_limit_ip(
         "flow_id": flow_id,
     }
 
-    # Validation IP
+
     try:
         normalized_ip = _validate_ip(source_ip)
     except ValueError as exc:
@@ -484,7 +381,7 @@ def rate_limit_ip(
         _register_call("rate_limit_ip", params, result, DRY_RUN)
         return result
 
-    # Whitelist
+
     if _is_whitelisted(normalized_ip):
         result = {
             "status": "blocked_by_whitelist",
@@ -496,7 +393,7 @@ def rate_limit_ip(
         _register_call("rate_limit_ip", params, result, DRY_RUN)
         return result
 
-    # Validation durée
+
     try:
         validated_duration = _validate_duration(duration_seconds)
     except ValueError as exc:
@@ -504,7 +401,7 @@ def rate_limit_ip(
         _register_call("rate_limit_ip", params, result, DRY_RUN)
         return result
 
-    # Validation limite pps
+
     if packets_per_minute <= 0 or packets_per_minute > MAX_RATE_LIMIT_PPS:
         result = {
             "status": "error",
@@ -542,7 +439,7 @@ def rate_limit_ip(
         _register_call("rate_limit_ip", params, result, DRY_RUN)
         return result
 
-    # Mode réel — iptables -m limit
+
     cmd_rl = [
         "iptables",
         "-I", "INPUT",
@@ -590,24 +487,9 @@ def rate_limit_ip(
 def get_firewall_status(
     source_ip: str | None = None,
 ) -> dict[str, Any]:
-    """
-    Récupère l'état du firewall iptables — règles actives et IPs bloquées.
-
-    Utilisez ce tool pour :
-    - vérifier si une IP est déjà bloquée avant d'agir
-    - observer l'état global du firewall avant de prendre une décision
-
-    Args:
-        source_ip: IP spécifique à rechercher dans les règles (optionnel).
-                   Si None, retourne un résumé général.
-
-    Returns:
-        dict avec dry_run_mode, tool_registry_count, active_blocks,
-        rate_limits, et optionnellement ip_found/ip_rules.
-    """
     params = {"source_ip": source_ip}
 
-    # Résumé du registre interne
+
     active_blocks = [
         entry for entry in TOOL_CALL_REGISTRY
         if entry["tool"] == "block_ip_temp"
@@ -633,7 +515,7 @@ def get_firewall_status(
                 "duration_seconds": e["result"].get("duration_seconds"),
                 "expires_at": e["result"].get("expires_at"),
             }
-            for e in active_blocks[-5:]  # 5 derniers
+            for e in active_blocks[-5:]
         ],
         "recent_rate_limits": [
             {
@@ -647,7 +529,7 @@ def get_firewall_status(
         ],
     }
 
-    # Recherche d'une IP spécifique
+
     if source_ip:
         try:
             normalized_ip = _validate_ip(source_ip)
@@ -675,7 +557,7 @@ def get_firewall_status(
         status["ip_is_whitelisted"] = _is_whitelisted(normalized_ip)
 
     if not DRY_RUN:
-        # Mode réel : on peut tenter de lire l'état iptables
+
         rc, stdout, stderr = _safe_run(
             ["iptables", "-L", "INPUT", "-n", "--line-numbers"]
         )
@@ -686,12 +568,6 @@ def get_firewall_status(
 
     _register_call("get_firewall_status", params, status, DRY_RUN)
     return status
-
-
-# ---------------------------------------------------------------------------
-# Liste exportable des tools pour bind_tools
-# ---------------------------------------------------------------------------
-
 DEFENSIVE_TOOLS = [
     create_alert,
     block_ip_temp,

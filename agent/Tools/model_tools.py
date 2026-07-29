@@ -14,11 +14,7 @@ def signed_log1p(X):
 
 
 class _FixedUnpickler(pickle.Unpickler):
-    """
-    Custom unpickler that remaps stale ``__main__.signed_log1p`` references
-    (created when the training script was run directly) to this module's
-    ``signed_log1p``, which is always importable.
-    """
+
     def find_class(self, module, name):
         if name == "signed_log1p":
             # Redirect to the canonical, importable location.
@@ -29,15 +25,11 @@ class _FixedUnpickler(pickle.Unpickler):
 def load_pkl(path):
     if not path.exists():
         raise FileNotFoundError(f"Fichier introuvable : {path}")
-    # Use joblib for normal files; fall back to our custom unpickler only
-    # when the stale __main__ reference causes an AttributeError.
     try:
         return joblib.load(path)
     except AttributeError as exc:
         if "signed_log1p" not in str(exc):
             raise
-        # Re-load using the patching unpickler via pickle directly.
-        # joblib compresses with zlib by default; handle both cases.
         try:
             import zlib
             with open(path, "rb") as fh:
